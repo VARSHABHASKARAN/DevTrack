@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DevTrack | Task & Issue Tracker</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 40px 18px;
+      background: #f4f7fb;
+      color: #172033;
+      font-family: Arial, sans-serif;
+    }
+    .container { max-width: 1000px; margin: 0 auto; }
+    h1 { margin: 0 0 8px; font-size: 34px; }
+    .subtitle { margin: 0 0 26px; color: #64748b; }
+    .panel {
+      background: #fff;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 20px;
+      box-shadow: 0 3px 12px rgba(15, 23, 42, 0.04);
+    }
+    .form-grid {
+      display: grid;
+      grid-template-columns: 2fr 2fr 1fr auto;
+      gap: 10px;
+    }
+    input, select, textarea, button {
+      font: inherit;
+      border-radius: 8px;
+      padding: 11px 12px;
+    }
+    input, select, textarea {
+      width: 100%;
+      border: 1px solid #cbd5e1;
+      background: #fff;
+      color: #172033;
+    }
+    button {
+      border: 0;
+      background: #2563eb;
+      color: #fff;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    button:hover { filter: brightness(.95); }
+    button.secondary { background: #e8eef7; color: #24324a; }
+    button.danger { background: #dc2626; }
+    button.small { padding: 8px 11px; font-size: 13px; }
+    .toolbar {
+      display: flex;
+      gap: 9px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+    .toolbar button.active { background: #1d4ed8; color: #fff; }
+    .search-row { display: flex; gap: 10px; margin-bottom: 16px; }
+    .task-list { display: grid; gap: 12px; }
+    .task {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      background: #fff;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 17px;
+    }
+    .task-main { min-width: 0; }
+    .task-title { font-size: 16px; font-weight: 700; overflow-wrap: anywhere; }
+    .task-description { color: #64748b; margin-top: 6px; overflow-wrap: anywhere; }
+    .meta { color: #64748b; font-size: 13px; margin-top: 9px; }
+    .task-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .task-actions select { min-width: 130px; }
+    .priority { font-weight: 700; }
+    .priority.High { color: #dc2626; }
+    .priority.Medium { color: #b45309; }
+    .priority.Low { color: #15803d; }
+    .empty { text-align: center; color: #64748b; padding: 35px 10px; }
+    .message { min-height: 20px; margin: 0 0 12px; color: #dc2626; font-size: 14px; }
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, .45);
+      display: none; align-items: center; justify-content: center; padding: 18px;
+    }
+    .modal-backdrop.show { display: flex; }
+    .modal {
+      background: #fff; border-radius: 14px; padding: 22px;
+      width: min(100%, 480px); box-shadow: 0 15px 45px rgba(0,0,0,.2);
+    }
+    .modal h2 { margin: 0 0 18px; }
+    .modal label { display: block; font-size: 13px; font-weight: 700; margin: 12px 0 6px; }
+    .modal textarea { min-height: 90px; resize: vertical; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 9px; margin-top: 18px; }
+    @media (max-width: 760px) {
+      body { padding: 25px 14px; }
+      .form-grid { grid-template-columns: 1fr; }
+      .task { align-items: stretch; flex-direction: column; }
+      .task-actions { flex-wrap: wrap; }
+      .task-actions select { flex: 1; }
+      .search-row { flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <h1>DevTrack</h1>
+    <p class="subtitle">Create, organize, search and track engineering tasks.</p>
+
+    <section class="panel">
+      <form id="taskForm">
+        <div class="form-grid">
+          <input id="title" type="text" maxlength="120" placeholder="Task title (required)" required />
+          <input id="description" type="text" maxlength="500" placeholder="Short description" />
+          <select id="priority" aria-label="Priority">
+            <option value="Low">Low priority</option>
+            <option value="Medium" selected>Medium priority</option>
+            <option value="High">High priority</option>
+          </select>
+          <button type="submit">Add Task</button>
+        </div>
+      </form>
+      <p id="message" class="message" role="alert"></p>
+    </section>
+
+    <section class="panel">
+      <div class="search-row">
+        <input id="searchInput" type="search" placeholder="Search tasks by title or description..." />
+        <button id="searchButton" type="button">Search</button>
+        <button id="clearSearchButton" class="secondary" type="button">Clear</button>
+      </div>
+
+      <div class="toolbar" aria-label="Filter tasks by status">
+        <button class="secondary active" data-status="">All</button>
+        <button class="secondary" data-status="Open">Open</button>
+        <button class="secondary" data-status="In Progress">In Progress</button>
+        <button class="secondary" data-status="Closed">Closed</button>
+      </div>
+
+      <div id="taskList" class="task-list"></div>
+    </section>
+  </main>
+
+  <div id="editBackdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="editHeading">
+    <div class="modal">
+      <h2 id="editHeading">Edit task</h2>
+      <form id="editForm">
+        <input id="editTaskId" type="hidden" />
+        <label for="editTitle">Title</label>
+        <input id="editTitle" type="text" maxlength="120" required />
+        <label for="editDescription">Description</label>
+        <textarea id="editDescription" maxlength="500"></textarea>
+        <label for="editPriority">Priority</label>
+        <select id="editPriority">
+          <option value="Low">Low</option>
+          <option value="Medium">Medium</option>
+          <option value="High">High</option>
+        </select>
+        <div class="modal-actions">
+          <button id="cancelEditButton" class="secondary" type="button">Cancel</button>
+          <button type="submit">Save changes</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    let currentStatus = '';
+
+    const taskList = document.getElementById('taskList');
+    const message = document.getElementById('message');
+    const editBackdrop = document.getElementById('editBackdrop');
+
+    async function loadTasks() {
+      const search = document.getElementById('searchInput').value.trim();
+      const params = new URLSearchParams();
+
+      if (currentStatus) params.set('status', currentStatus);
+      if (search) params.set('search', search);
+
+      try {
+        const response = await fetch(`/api/tasks?${params.toString()}`);
+        const tasks = await response.json();
+
+        if (!response.ok) throw new Error(tasks.error || 'Could not load tasks');
+
+        taskList.replaceChildren();
+
+        if (tasks.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'empty';
+          empty.textContent = 'No tasks found. Add a task to get started.';
+          taskList.appendChild(empty);
+          return;
+        }
+
+        tasks.forEach(task => taskList.appendChild(createTaskCard(task)));
+      } catch (error) {
+        showMessage(error.message);
+      }
+    }
+
+    function createTaskCard(task) {
+      const card = document.createElement('article');
+      card.className = 'task';
+
+      const main = document.createElement('div');
+      main.className = 'task-main';
+
+      const title = document.createElement('div');
+      title.className = 'task-title';
+      title.textContent = `#${task.id} - ${task.title}`;
+
+      const description = document.createElement('div');
+      description.className = 'task-description';
+      description.textContent = task.description || 'No description provided.';
+
+      const meta = document.createElement('div');
+      meta.className = 'meta';
+
+      const priority = document.createElement('span');
+      priority.className = `priority ${task.priority}`;
+      priority.textContent = task.priority;
+
+      meta.append('Priority: ', priority, ` | Status: ${task.status}`);
+
+      main.append(title, description, meta);
+
+      const actions = document.createElement('div');
+      actions.className = 'task-actions';
+
+      const statusSelect = document.createElement('select');
+      statusSelect.setAttribute('aria-label', `Status for task ${task.id}`);
+
+      ['Open', 'In Progress', 'Closed'].forEach(status => {
+        const option = document.createElement('option');
+        option.value = status;
+        option.textContent = status;
+        option.selected = task.status === status;
+        statusSelect.appendChild(option);
+      });
+
+      statusSelect.addEventListener('change', () => updateTask(task.id, {
+        status: statusSelect.value
+      }));
+
+      const editButton = document.createElement('button');
+      editButton.className = 'secondary small';
+      editButton.textContent = 'Edit';
+      editButton.addEventListener('click', () => openEditModal(task));
+
+      const deleteButton = document.createElement('button');
+      deleteButton.className = 'danger small';
+      deleteButton.textContent = 'Delete';
+      deleteButton.addEventListener('click', () => deleteTask(task.id));
+
+      actions.append(statusSelect, editButton, deleteButton);
+      card.append(main, actions);
+
+      return card;
+    }
+
+    document.getElementById('taskForm').addEventListener('submit', async event => {
+      event.preventDefault();
+      showMessage('');
+
+      const task = {
+        title: document.getElementById('title').value.trim(),
+        description: document.getElementById('description').value.trim(),
+        priority: document.getElementById('priority').value
+      };
+
+      try {
+        const response = await fetch('/api/tasks', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(task)
+        });
+
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || 'Could not create task');
+
+        event.target.reset();
+        document.getElementById('priority').value = 'Medium';
+        await loadTasks();
+      } catch (error) {
+        showMessage(error.message);
+      }
+    });
+
+    async function updateTask(id, changes) {
+      try {
+        const response = await fetch(`/api/tasks/${id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(changes)
+        });
+
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || 'Could not update task');
+
+        await loadTasks();
+      } catch (error) {
+        showMessage(error.message);
+        await loadTasks();
+      }
+    }
+
+    function openEditModal(task) {
+      document.getElementById('editTaskId').value = task.id;
+      document.getElementById('editTitle').value = task.title;
+      document.getElementById('editDescription').value = task.description || '';
+      document.getElementById('editPriority').value = task.priority;
+      editBackdrop.classList.add('show');
+      document.getElementById('editTitle').focus();
+    }
+
+    function closeEditModal() {
+      editBackdrop.classList.remove('show');
+    }
+
+    document.getElementById('cancelEditButton').addEventListener('click', closeEditModal);
+
+    editBackdrop.addEventListener('click', event => {
+      if (event.target === editBackdrop) closeEditModal();
+    });
+
+    document.getElementById('editForm').addEventListener('submit', async event => {
+      event.preventDefault();
+
+      const id = document.getElementById('editTaskId').value;
+      const changes = {
+        title: document.getElementById('editTitle').value.trim(),
+        description: document.getElementById('editDescription').value.trim(),
+        priority: document.getElementById('editPriority').value
+      };
+
+      await updateTask(id, changes);
+      closeEditModal();
+    });
+
+    async function deleteTask(id) {
+      if (!confirm(`Are you sure you want to delete task #${id}?`)) return;
+
+      try {
+        const response = await fetch(`/api/tasks/${id}`, { method: 'DELETE' });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || 'Could not delete task');
+        await loadTasks();
+      } catch (error) {
+        showMessage(error.message);
+      }
+    }
+
+    function showMessage(text) {
+      message.textContent = text;
+    }
+
+    document.querySelectorAll('[data-status]').forEach(button => {
+      button.addEventListener('click', () => {
+        currentStatus = button.dataset.status;
+        document.querySelectorAll('[data-status]').forEach(item => {
+          item.classList.toggle('active', item === button);
+        });
+        loadTasks();
+      });
+    });
+
+    document.getElementById('searchButton').addEventListener('click', loadTasks);
+    document.getElementById('searchInput').addEventListener('keydown', event => {
+      if (event.key === 'Enter') loadTasks();
+    });
+    document.getElementById('clearSearchButton').addEventListener('click', () => {
+      document.getElementById('searchInput').value = '';
+      loadTasks();
+    });
+
+    loadTasks();
+  </script>
+</body>
+</html>
